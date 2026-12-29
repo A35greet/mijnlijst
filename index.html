@@ -1,0 +1,115 @@
+<!doctype html><html lang="nl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; img-src 'self'">
+<meta name="theme-color" content="#1f4e47"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<title>Mijn lijst</title>
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#14231f;--mut:#566a64;--acc:#1f4e47;--on:#fff;--hot:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a18;--card:#192825;--ink:#e8f1ee;--mut:#9db3ac;--acc:#7fd1bf;--on:#0f1a18;--hot:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,sans-serif}
+main{max-width:600px;margin:auto;padding:16px 14px 90px}h1{margin:4px 0 12px;font-size:28px}
+button,input{font:inherit;color:inherit}button{border:1px solid var(--mut);background:var(--card);border-radius:10px;padding:8px 12px;min-height:44px}
+.p{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+#in{width:100%;padding:16px;border:2px solid var(--acc);border-radius:12px;background:var(--card);font-size:20px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row .p{flex:1}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:8px;background:var(--card);border-bottom:1px solid var(--bg);padding:6px}
+.o{width:44px;height:44px;flex:none;border:0;background:none;padding:0;font-size:28px;color:var(--acc)}
+.t{flex:1;overflow-wrap:anywhere}small{display:block;color:var(--mut)}.hot small,.hot .t b{color:var(--hot)}
+.m{width:44px;flex:none;padding:0}
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);width:min(92vw,420px)}dialog::backdrop{background:#0008}
+dialog button{display:block;width:100%;margin:6px 0}input[type=date]{width:100%;padding:8px;background:var(--card)}
+.k{width:34px;height:34px;min-height:34px;flex:none;padding:0;border:2px solid var(--ink);border-radius:5px}h2{font-size:18px;margin:16px 0 6px}li{border-radius:4px}.c{display:inline-block;width:16px;height:16px;margin-right:8px;vertical-align:-2px}input[type=color]{width:56px;height:44px;flex:none}.kr{display:flex;gap:8px;margin:8px 0}.kr input[type=text]{flex:1;min-width:0;background:var(--card);border:1px solid var(--mut);border-radius:8px;padding:6px}
+</style></head><body><main>
+<h1>Mijn lijst</h1>
+<input id="in" placeholder="Winkel, melk" enterkeyhint="done" aria-label="Nieuwe taak">
+<div class="row"><button class="p" id="add">Toevoegen</button><button id="undo" hidden>Ongedaan maken</button></div>
+<small id="msg" role="status">Tik in het vak, dan op de microfoon van je toetsenbord.</small>
+<div class="row" id="tabs"></div>
+<div class="row" id="filter"></div>
+<div id="list"></div>
+<div class="row"><button id="cols">Kleuren aanpassen</button></div>
+<div class="row"><button id="exp">Reservekopie bewaren</button><button id="imp">Terugzetten</button><input type="file" id="file" accept=".json" hidden></div>
+</main><dialog id="dlg"></dialog>
+<script>
+const C=['Facturen','Werk','Thuis','Ideeën','Bart','Winkel'],$=id=>document.getElementById(id),KEY='mijnlijst';
+let tasks=[],view='thema',kleur='alle',last=null,broken=false;
+const K=['rood','oranje','geel','groen','paars'],DEF={rood:['#d32f2f','Vandaag'],oranje:['#f57c00','Deze week'],geel:['#fbc02d','Later'],groen:['#388e3c','Lange toekomst'],paars:['#7b1fa2','Te definiëren']};
+let kl=JSON.parse(JSON.stringify(DEF));
+try{Object.assign(kl,JSON.parse(localStorage.getItem(KEY+'kleur')||'{}'))}catch(e){}
+const col=t=>K.includes(t.color)?t.color:'paars';
+try{tasks=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){broken=true}
+function say(s){$('msg').textContent=s}
+function save(){if(broken)return say('Opslag niet leesbaar. Er wordt niets overschreven.');try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){say('Bewaren is mislukt. Maak een reservekopie.')}}
+const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function parse(s){
+ s=s.trim().replace(/[.!]+$/,'').replace(/^(invullen (in )?(de )?lijst|voeg toe)[\s,:.]*/i,'');
+ let cat='Inbox',date='',color='';
+ const m=s.match(/^(facturen|factuur|werk|thuis|idee[eë]n|idee|bart|winkel)(?=[\s,:.]|$)[\s,:.]*/i);
+ if(m){const k=m[1].toLowerCase();cat=k.startsWith('fact')?'Facturen':k.startsWith('idee')?'Ideeën':C.find(c=>c.toLowerCase()===k);s=s.slice(m[0].length)}
+ const W={vandaag:'rood',rood:'rood',morgen:'oranje','deze week':'oranje',oranje:'oranje',later:'geel',geel:'geel','lange toekomst':'groen',groen:'groen','te definiëren':'paars','te definieren':'paars',paars:'paars'};
+ const d=s.match(/[\s,.]+(vandaag|rood|morgen|deze week|oranje|later|geel|lange toekomst|groen|te defini[eë]ren|paars)$/i);
+ if(d){const w=d[1].toLowerCase();color=W[w];if(w==='vandaag')date=day(0);if(w==='morgen')date=day(1);s=s.slice(0,d.index)}
+ s=s.replace(/[\s,]+$/,'');
+ return{text:s.charAt(0).toUpperCase()+s.slice(1),cat,date,color:color||'paars'}
+}
+function add(){
+ const p=parse($('in').value);if(!p.text)return say('Zeg of typ eerst een taak.');
+ if(tasks.some(t=>!t.done&&t.cat===p.cat&&t.text.toLowerCase()===p.text.toLowerCase()))return say('Deze taak staat al op de lijst.');
+ last={id:Date.now(),...p,done:false,hi:false};tasks.push(last);save();$('in').value='';$('undo').hidden=false;
+ say('Toegevoegd bij '+p.cat+' ('+kl[p.color][1]+'): '+p.text);render()
+}
+const group=t=>view==='thema'?t.cat:col(t);
+function move(t,dir){const v=tasks.filter(x=>!x.done&&group(x)===group(t)),o=v[v.indexOf(t)+dir];if(!o)return;const a=tasks.indexOf(t),b=tasks.indexOf(o);tasks[a]=o;tasks[b]=t;save();render()}
+function el(tag,txt,cls,fn){const e=document.createElement(tag);if(txt)e.textContent=txt;if(cls)e.className=cls;if(fn)e.onclick=fn;return e}
+function square(c,cls){const s=el('span','',cls);s.style.background=kl[c][0];return s}
+function row(t){
+ const li=el('li'),x=el('div','','t');
+ x.append(el(t.hi?'b':'span',(t.hi?'❗ ':'')+t.text),el('small',(view==='thema'?kl[col(t)][1]:t.cat)+(t.date?', '+t.date.split('-').reverse().join('/'):'')));
+ const o=el('button',t.done?'●':'○','o',()=>menu(t));o.setAttribute('aria-label','Opties voor '+t.text);li.append(o,x);
+ if(!t.done)for(const[s,d,l]of[['▲',-1,'Omhoog'],['▼',1,'Omlaag']]){const b=el('button',s,'m',()=>move(t,d));b.setAttribute('aria-label',l);li.append(b)}
+ const k=el('button','','k',()=>pick(t));k.style.background=kl[col(t)][0];k.setAttribute('aria-label','Kleur: '+kl[col(t)][1]);li.append(k);
+ return li
+}
+function render(){
+ $('tabs').replaceChildren(...[['thema','Thema’s'],['tijd','Tijd'],['klaar','Afgewerkt']].map(([v,n])=>el('button',n,v===view?'p':'',()=>{view=v;render()})));
+ $('filter').replaceChildren(...(view!=='tijd'?[]:['alle',...K].map(c=>{const b=el('button','',c===kleur?'p':'',()=>{kleur=c;render()});if(c!=='alle')b.append(square(c,'c'));b.append(c==='alle'?'Alle':kl[c][1]);return b})));
+ const open=tasks.filter(t=>!t.done);
+ const groups=view==='klaar'?[['Afgewerkt',tasks.filter(t=>t.done)]]
+  :view==='thema'?[...C,'Inbox'].map(c=>[c,open.filter(t=>t.cat===c)])
+  :K.filter(c=>kleur==='alle'||kleur===c).map(c=>[kl[c][1],open.filter(t=>col(t)===c),c]);
+ const out=[];
+ for(const[n,v,c]of groups){if(!v.length)continue;const h=el('h2');if(c)h.append(square(c,'c'));h.append(n);const u=el('ul');u.append(...v.map(row));out.push(h,u)}
+ $('list').replaceChildren(...(out.length?out:[el('p','Nog geen taken hier.')]))
+}
+function pick(t){
+ const d=$('dlg');
+ d.replaceChildren(el('h3',t.text),...K.map(c=>{const b=el('button','','',()=>{t.color=c;save();d.close();render()});b.append(square(c,'c'),kl[c][1]);return b}),el('button','Sluiten','',()=>d.close()));
+ d.showModal()
+}
+function colors(){
+ const d=$('dlg'),keep=()=>{try{localStorage.setItem(KEY+'kleur',JSON.stringify(kl))}catch(e){say('Kleuren bewaren is mislukt.')}render()};
+ d.replaceChildren(el('h3','Kleuren aanpassen'),...K.map(c=>{const r=el('div','','kr'),a=el('input'),n=el('input');a.type='color';a.value=kl[c][0];n.type='text';n.value=kl[c][1];a.setAttribute('aria-label','Kleur '+c);n.setAttribute('aria-label','Naam '+c);a.onchange=()=>{kl[c][0]=a.value;keep()};n.onchange=()=>{kl[c][1]=n.value.trim()||DEF[c][1];keep()};r.append(a,n);return r}),
+  el('button','Standaardkleuren','',()=>{kl=JSON.parse(JSON.stringify(DEF));keep();d.close()}),el('button','Klaar','p',()=>d.close()));
+ d.showModal()
+}
+function menu(t){
+ const d=$('dlg'),done=()=>{save();d.close();render()},b=(s,f,c)=>el('button',s,c,f);
+ const date=el('input');date.type='date';date.value=t.date;date.setAttribute('aria-label','Datum');date.onchange=()=>{t.date=date.value;done()};
+ const del=b('Verwijderen',()=>{if(del.dataset.ok){tasks=tasks.filter(x=>x!==t);done()}else{del.dataset.ok=1;del.textContent='Zeker? Tik nog eens om te verwijderen'}});
+ d.replaceChildren(el('h3',t.text),
+  b(t.done?'Terug openzetten':'Afgewerkt',()=>{t.done=!t.done;done()},'p'),
+  b('Hogere prioriteit (bovenaan)',()=>{t.hi=true;tasks=[t,...tasks.filter(x=>x!==t)];done()}),
+  b('Lagere prioriteit (onderaan)',()=>{t.hi=false;tasks=[...tasks.filter(x=>x!==t),t];done()}),
+  date,del,b('Sluiten',()=>d.close()));
+ d.showModal()
+}
+$('add').onclick=add;$('cols').onclick=colors;$('in').onkeydown=e=>{if(e.key==='Enter')add()};
+$('undo').onclick=()=>{tasks=tasks.filter(t=>t!==last);save();$('undo').hidden=true;say('Laatste taak weggehaald.');render()};
+$('exp').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks)],{type:'application/json'}));a.download='mijnlijst-'+day(0)+'.json';a.click()};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!Array.isArray(n)||!n.every(t=>t&&typeof t.text==='string'&&typeof t.cat==='string'))throw 0;
+ const have=new Set(tasks.map(t=>t.id));tasks.push(...n.filter(t=>!have.has(t.id)));save();render();say('Reservekopie teruggezet.')}catch(x){say('Dit is geen geldige reservekopie.')}e.target.value=''};
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+render();if(broken)save();
+</script></body></html>
